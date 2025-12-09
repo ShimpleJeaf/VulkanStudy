@@ -139,7 +139,7 @@ private:
         createSwapChain();
         // 创建图像视图
         createImageViews();
-        // 创建渲染过程
+        // 创建渲染通道
         createRenderPass();
         // 创建渲染管线
         createGraphicsPipeline();
@@ -565,7 +565,7 @@ private:
         }
     }
 
-    // 创建渲染过程
+    // 创建渲染通道
     void createRenderPass() {
         // 附件描述
         VkAttachmentDescription colorAttachment{};
@@ -655,7 +655,7 @@ private:
         inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
         inputAssembly.primitiveRestartEnable = VK_FALSE;
 
-        // 使用动态状态
+        // 使用静态状态
         //// 视口
         //VkViewport viewport{};
         //viewport.x = 0.0f;
@@ -668,6 +668,19 @@ private:
         //VkRect2D scissor{};
         //scissor.offset = { 0, 0 };
         //scissor.extent = swapChainExtent;
+        // 
+        //VkPipelineViewportStateCreateInfo viewportState{};
+        //viewportState.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+        //viewportState.viewportCount = 1;
+        //viewportState.pViewports = &viewport;
+        //viewportState.scissorCount = 1;
+        //viewportState.pScissors = &scissor;
+
+        // 使用动态状态视口
+        VkPipelineViewportStateCreateInfo viewportState{};
+        viewportState.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+        viewportState.viewportCount = 1;
+        viewportState.scissorCount = 1;
 
         // 光栅化器
         VkPipelineRasterizationStateCreateInfo rasterizer{};
@@ -747,6 +760,33 @@ private:
         // 固定功能<<<<<<<<<<<<<<<<<<<<<<<<<<
         
 
+        VkGraphicsPipelineCreateInfo pipelineInfo{};
+        pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+        pipelineInfo.stageCount = 2;
+        pipelineInfo.pStages = shaderStages;
+        // 固定功能
+        pipelineInfo.pVertexInputState = &vertexInputInfo;
+        pipelineInfo.pInputAssemblyState = &inputAssembly;
+        pipelineInfo.pViewportState = &viewportState;
+        pipelineInfo.pRasterizationState = &rasterizer;
+        pipelineInfo.pMultisampleState = &multisampling;
+        pipelineInfo.pDepthStencilState = nullptr; // Optional
+        pipelineInfo.pColorBlendState = &colorBlending;
+        pipelineInfo.pDynamicState = &dynamicState;
+        // 管线布局
+        pipelineInfo.layout = pipelineLayout;
+        // 渲染通道
+        pipelineInfo.renderPass = renderPass;
+        pipelineInfo.subpass = 0;
+        // 管线派生
+        // 暂时不用
+        pipelineInfo.basePipelineHandle = VK_NULL_HANDLE; // Optional
+        pipelineInfo.basePipelineIndex = -1; // Optional
+
+        if (vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &graphicsPipeline) != VK_SUCCESS) {
+            throw std::runtime_error("failed to create graphics pipeline!");
+        }
+
         // 清理
         vkDestroyShaderModule(device, vertShaderModule, nullptr);
         vkDestroyShaderModule(device, fragShaderModule, nullptr);
@@ -797,8 +837,9 @@ private:
     VkFormat swapChainImageFormat;  // 交换链中的图像格式
     VkExtent2D swapChainExtent;     // 交换链中的图像大小
     std::vector<VkImageView> swapChainImageViews; // 图像视图
-    VkRenderPass renderPass;         // 渲染过程
+    VkRenderPass renderPass;         // 渲染通道
     VkPipelineLayout pipelineLayout; // 管线布局
+    VkPipeline graphicsPipeline;     // 管线
 };
 
 int main() {
