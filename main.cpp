@@ -139,6 +139,8 @@ private:
         createSwapChain();
         // 创建图像视图
         createImageViews();
+        // 创建渲染过程
+        createRenderPass();
         // 创建渲染管线
         createGraphicsPipeline();
     }
@@ -153,6 +155,8 @@ private:
     void cleanup() {
         // 清理vulkan
         vkDestroyPipelineLayout(device, pipelineLayout, nullptr);
+
+        vkDestroyRenderPass(device, renderPass, nullptr);
 
         for (auto imageView : swapChainImageViews) {
             vkDestroyImageView(device, imageView, nullptr);
@@ -561,6 +565,48 @@ private:
         }
     }
 
+    // 创建渲染过程
+    void createRenderPass() {
+        // 附件描述
+        VkAttachmentDescription colorAttachment{};
+        // 图像格式
+        colorAttachment.format = swapChainImageFormat;  
+        // 采样数
+        colorAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
+        // loadOp 和 storeOp 决定在渲染之前和渲染之后如何处理附件中的数据
+        colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        // stencilLoadOp / stencilStoreOp 应用于模板数据。
+        // 我们的应用程序不会对模板缓冲区执行任何操作，因此加载和存储的结果无关紧要。
+        colorAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        colorAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        // 像素布局
+        colorAttachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        colorAttachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+
+        // 子过程和附件引用
+        // 附件引用
+        VkAttachmentReference colorAttachmentRef{};
+        colorAttachmentRef.attachment = 0; // 附件下标，只有一个附件，所以下标为0
+        colorAttachmentRef.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        // 子过程
+        VkSubpassDescription subpass{};
+        subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+        subpass.colorAttachmentCount = 1;
+        subpass.pColorAttachments = &colorAttachmentRef;
+
+        VkRenderPassCreateInfo renderPassInfo{};
+        renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+        renderPassInfo.attachmentCount = 1;
+        renderPassInfo.pAttachments = &colorAttachment;
+        renderPassInfo.subpassCount = 1;
+        renderPassInfo.pSubpasses = &subpass;
+
+        if (vkCreateRenderPass(device, &renderPassInfo, nullptr, &renderPass) != VK_SUCCESS) {
+            throw std::runtime_error("failed to create render pass!");
+        }
+    }
+
     void createGraphicsPipeline() { 
         auto vertShaderCode = readFile("shaders/vert.spv");
         auto fragShaderCode = readFile("shaders/frag.spv");
@@ -751,6 +797,7 @@ private:
     VkFormat swapChainImageFormat;  // 交换链中的图像格式
     VkExtent2D swapChainExtent;     // 交换链中的图像大小
     std::vector<VkImageView> swapChainImageViews; // 图像视图
+    VkRenderPass renderPass;         // 渲染过程
     VkPipelineLayout pipelineLayout; // 管线布局
 };
 
