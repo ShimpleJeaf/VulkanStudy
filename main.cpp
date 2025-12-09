@@ -4,9 +4,12 @@
 #include <iostream>
 #include <stdexcept>
 #include <cstdlib>
+#include <cstdint>
 #include <vector>
 #include <optional>
 #include <set>
+#include <limits>
+#include <algorithm>
 
 const int WIDTH = 800;
 const int HEIGHT = 600;
@@ -21,6 +24,11 @@ const bool enableValidationLayers = false;
 #else
 const bool enableValidationLayers = true;
 #endif
+
+// 必需的设备扩展列表
+const std::vector<const char*> deviceExtensions = {
+    VK_KHR_SWAPCHAIN_EXTENSION_NAME // 交换链扩展
+};
 
 // 获取调试回调设置函数的地址
 VkResult CreateDebugUtilsMessengerEXT(VkInstance instance, const VkDebugUtilsMessengerCreateInfoEXT* pCreateInfo, const VkAllocationCallbacks* pAllocator, VkDebugUtilsMessengerEXT* pDebugMessenger) {
@@ -42,6 +50,7 @@ void DestroyDebugUtilsMessengerEXT(VkInstance instance, VkDebugUtilsMessengerEXT
 
 class HelloTriangleApplication {
 
+    // 队列族索引
     struct QueueFamilyIndices {
         std::optional<uint32_t> graphicsFamily;
         std::optional<uint32_t> presentFamily; // 表面呈现
@@ -50,6 +59,13 @@ class HelloTriangleApplication {
             return graphicsFamily.has_value()
                 && presentFamily.has_value();
         }
+    };
+
+    // 交换链详情
+    struct SwapChainSupportDetails {
+        VkSurfaceCapabilitiesKHR capabilities;      // 基本表面功能（交换链中图像的最小/最大数量，图像的最小/最大宽度和高度）
+        std::vector<VkSurfaceFormatKHR> formats;    // 表面格式（像素格式，颜色空间）
+        std::vector<VkPresentModeKHR> presentModes; // 可用的演示模式
     };
 
 public:
@@ -118,6 +134,8 @@ private:
         pickPhysicalDevice();
         // 创建逻辑设备
         createLogicalDevice();
+        // 创建交换链
+        createSwapChain();
     }
 
     void mainLoop() {
@@ -129,6 +147,8 @@ private:
 
     void cleanup() {
         // 清理vulkan
+        vkDestroySwapchainKHR(device, swapChain, nullptr);
+
         vkDestroyDevice(device, nullptr);
 
         if (enableValidationLayers) {
@@ -232,12 +252,63 @@ private:
         if (physicalDevice == VK_NULL_HANDLE) {
             throw std::runtime_error("failed to find a suitable GPU!");
         }
+    }    
+    
+    // 检查是否所需的设备扩展都支持
+    bool checkDeviceExtensionSupport(VkPhysicalDevice device) {
+        uint32_t extensionCount;
+        vkEnumerateDeviceExtensionProperties(device, nullptr, &extensionCount, nullptr);
+
+        std::vector<VkExtensionProperties> availableExtensions(extensionCount);
+        vkEnumerateDeviceExtensionProperties(device, nullptr, &extensionCount, availableExtensions.data());
+
+        std::set<std::string> requiredExtensions(deviceExtensions.begin(), deviceExtensions.end());
+
+        for (const auto& extension : availableExtensions) {
+            requiredExtensions.erase(extension.extensionName);
+        }
+
+        return requiredExtensions.empty();
+    }
+
+    // 查询交换链详情
+    SwapChainSupportDetails querySwapChainSupport(VkPhysicalDevice device) { 
+        SwapChainSupportDetails details;
+
+        // 基本表面功能
+        vkGetPhysicalDeviceSurfaceCapabilitiesKHR(device, surface, &details.capabilities);
+
+        // 查询支持的表面格式
+        uint32_t formatCount;
+        vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &formatCount, nullptr);
+        if (formatCount != 0) {
+            details.formats = std::vector<VkSurfaceFormatKHR>(formatCount);
+            vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &formatCount, details.formats.data());
+        }
+
+        // 查询支持的演示模式的工作方式
+        uint32_t presentModeCount;
+        vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface, &presentModeCount, nullptr);
+        if (presentModeCount != 0) {
+            details.presentModes.resize(presentModeCount);
+            vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface, &presentModeCount, details.presentModes.data());
+        }
+
+        return details;
     }
 
     // 判断显卡是否满足条件
     bool isDeviceSuitable(VkPhysicalDevice device) {
-        QueueFamilyIndices indices = findQueueFamilies(device);
-        return indices.isComplete();
+        QueueFamilyIndices indices = findQueueFamilies(device); // 查找队列族
+        bool extensionsSupported = checkDeviceExtensionSupport(device); // 检查设备扩展
+        // 至少有一个受支持的图像格式和一个受支持的演示模式
+        bool swapChainAdequate = false;
+        if (extensionsSupported) {
+            SwapChainSupportDetails swapChainSupport = querySwapChainSupport(device);
+            swapChainAdequate = !swapChainSupport.formats.empty() && !swapChainSupport.presentModes.empty();
+        }
+        return indices.isComplete() && extensionsSupported && swapChainAdequate;
+
 
         // 基本设备属性
         VkPhysicalDeviceProperties deviceProperties;
@@ -258,16 +329,19 @@ private:
         std::vector<VkQueueFamilyProperties> queueFamilies(queueFamilyCount);
         vkGetPhysicalDeviceQueueFamilyProperties(device, &queueFamilyCount, queueFamilies.data());
 
+        // 查找所需的队列族
         int i = 0;
         for (const auto& queueFamily : queueFamilies) { 
             if (queueFamily.queueFlags & VK_QUEUE_GRAPHICS_BIT) {
                 indices.graphicsFamily = i;
             }
+
             VkBool32 presentSupport = false;
             vkGetPhysicalDeviceSurfaceSupportKHR(device, i, surface, &presentSupport);
             if (presentSupport) {
                 indices.presentFamily = i;
             }
+
             if (indices.isComplete()) {
                 break;
             }
@@ -302,7 +376,8 @@ private:
         createInfo.pQueueCreateInfos = queueCreateInfos.data();
         createInfo.queueCreateInfoCount = static_cast<uint32_t>(queueCreateInfos.size());
         createInfo.pEnabledFeatures = &deviceFeatures;
-        createInfo.enabledExtensionCount = 0; // 目前我们不需要任何特定于设备的扩展
+        createInfo.enabledExtensionCount = static_cast<uint32_t>(deviceExtensions.size()); // 设备扩展
+        createInfo.ppEnabledExtensionNames = deviceExtensions.data();
 
         if (vkCreateDevice(physicalDevice, &createInfo, nullptr, &device) != VK_SUCCESS) {
             throw std::runtime_error("failed to create logical device!");
@@ -314,6 +389,132 @@ private:
         vkGetDeviceQueue(device, indices.presentFamily.value(), 0, &presentQueue);
     }
 
+    // 选择表面格式
+    VkSurfaceFormatKHR chooseSwapSurfaceFormat(const std::vector<VkSurfaceFormatKHR>& availableFormats) {
+        for (const auto& availableFormat : availableFormats) {
+            if (availableFormat.format == VK_FORMAT_B8G8R8A8_SRGB && availableFormat.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
+                return availableFormat;
+            }
+        }
+        // 如果这也失败了，那么我们可以开始根据可用格式的“好”坏程度对它们进行排名，
+        // 但在大多数情况下，只需使用指定的第一个格式即可。
+        return availableFormats[0];
+    }
+
+    // 选择呈现模式
+    VkPresentModeKHR chooseSwapPresentMode(const std::vector<VkPresentModeKHR>& availablePresentModes) {
+        for (const auto& availablePresentMode : availablePresentModes) {
+            if (availablePresentMode == VK_PRESENT_MODE_MAILBOX_KHR) { // mailbox是三重缓冲
+                return availablePresentMode;
+            }
+        }
+
+        return VK_PRESENT_MODE_FIFO_KHR; // 队列
+
+        // VK_PRESENT_MODE_IMMEDIATE_KHR 立即，可能撕裂
+        // VK_PRESENT_MODE_FIFO_KHR 队列，队列满时程序等待
+        // VK_PRESENT_MODE_FIFO_RELAXED_KHR 队列，和前者一样，只是当上一帧刷新时队列为空时，会立即传输，不会等下一次刷新，可能撕裂
+        // VK_PRESENT_MODE_MAILBOX_KHR 三重缓冲，队列满时替换为最新的，避免撕裂并有较低的延迟（相较于FIFO），能量消耗大一点
+    }
+
+    // 选择交换范围
+    VkExtent2D chooseSwapExtent(const VkSurfaceCapabilitiesKHR& capabilities) {
+
+        // currentExtent的宽高为uint32_t::max时，我们将选择在 minImageExtent 和 maxImageExtent 边界内最匹配窗口的分辨率
+        if (capabilities.currentExtent.width != std::numeric_limits<uint32_t>::max()) {
+            return capabilities.currentExtent;
+        }
+        else {
+            // 注意，glfw的窗口大小是屏幕坐标，而vulkan的大小是像素坐标，高dpi屏幕下，屏幕坐标和像素坐标是不同的
+            // 使用glfwGetFramebufferSize获取像素坐标
+            int width, height;
+            glfwGetFramebufferSize(window, &width, &height);
+
+            VkExtent2D actualExtent = {
+                static_cast<uint32_t>(width),
+                static_cast<uint32_t>(height)
+            };
+
+            actualExtent.width = std::clamp(actualExtent.width, capabilities.minImageExtent.width, capabilities.maxImageExtent.width);
+            actualExtent.height = std::clamp(actualExtent.height, capabilities.minImageExtent.height, capabilities.maxImageExtent.height);
+
+            return actualExtent;
+        }
+    }
+
+    // 创建交换链
+    void createSwapChain() { 
+        SwapChainSupportDetails swapChainSupport = querySwapChainSupport(physicalDevice);
+        
+        VkSurfaceFormatKHR surfaceFormat = chooseSwapSurfaceFormat(swapChainSupport.formats);
+        VkPresentModeKHR presentMode = chooseSwapPresentMode(swapChainSupport.presentModes);
+        VkExtent2D extent = chooseSwapExtent(swapChainSupport.capabilities);
+
+        // 决定在交换链中想要拥有多少个图像
+        // 仅坚持此最小值意味着我们有时可能必须等待驱动程序完成内部操作，
+        // 然后才能获取另一个图像进行渲染。 因此，建议请求至少比最小值多一个图像
+        uint32_t imageCount = swapChainSupport.capabilities.minImageCount + 1;
+
+        // 我们还应确保在此过程中不要超过最大图像数量，其中 0 是一个特殊值，表示没有最大值
+        if (swapChainSupport.capabilities.maxImageCount > 0 && imageCount > swapChainSupport.capabilities.maxImageCount) {
+            imageCount = swapChainSupport.capabilities.maxImageCount;
+        }
+
+        VkSwapchainCreateInfoKHR createInfo{};
+        createInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
+        createInfo.surface = surface;
+        createInfo.minImageCount = imageCount;
+        createInfo.imageFormat = surfaceFormat.format;
+        createInfo.imageColorSpace = surfaceFormat.colorSpace;
+        createInfo.imageExtent = extent;
+        createInfo.imageArrayLayers = 1; // 指定每个图像包含的层数
+        createInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+
+        QueueFamilyIndices indices = findQueueFamilies(physicalDevice);
+        uint32_t queueFamilyIndices[] = { indices.graphicsFamily.value(), indices.presentFamily.value() };
+
+        if (indices.graphicsFamily != indices.presentFamily) {
+            createInfo.imageSharingMode = VK_SHARING_MODE_CONCURRENT;   // 并发
+            createInfo.queueFamilyIndexCount = 2;
+            createInfo.pQueueFamilyIndices = queueFamilyIndices;
+        }
+        else {
+            createInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; // 独占
+            createInfo.queueFamilyIndexCount = 0; // Optional
+            createInfo.pQueueFamilyIndices = nullptr; // Optional
+        }
+
+        createInfo.preTransform = swapChainSupport.capabilities.currentTransform;
+
+        // 指定是否应使用 alpha 通道与窗口系统中的其他窗口进行混合。你几乎总是希望简单地忽略 alpha 通道
+        // 因此使用VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
+        createInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+
+        createInfo.presentMode = presentMode;
+
+        // 如果 clipped 成员设置为 VK_TRUE，则意味着我们不关心被遮挡像素的颜色，例如因为另一个窗口位于它们前面。
+        // 除非你真的需要能够读取这些像素并获得可预测的结果，否则启用裁剪将获得最佳性能。
+        createInfo.clipped = VK_TRUE;
+
+        // 还剩最后一个字段，oldSwapchain。
+        // 使用 Vulkan，当你的应用程序运行时，你的交换链可能会失效或未优化，例如因为窗口大小已调整。
+        // 在这种情况下，实际上需要从头开始重新创建交换链，并且必须在此字段中指定对旧交换链的引用。
+        // 这是一个复杂的主题，我们将在未来的章节中了解更多。现在，我们假设我们只会创建一个交换链。
+        createInfo.oldSwapchain = VK_NULL_HANDLE;
+
+        if (vkCreateSwapchainKHR(device, &createInfo, nullptr, &swapChain) != VK_SUCCESS) {
+            throw std::runtime_error("failed to create swap chain!");
+        }
+
+        // 获取交换链中的图像
+        vkGetSwapchainImagesKHR(device, swapChain, &imageCount, nullptr);
+        swapChainImages.resize(imageCount);
+        vkGetSwapchainImagesKHR(device, swapChain, &imageCount, swapChainImages.data());
+
+        swapChainImageFormat = surfaceFormat.format;
+        swapChainExtent = extent;
+    }
+
 private:
     GLFWwindow* window = nullptr;
     VkInstance instance;
@@ -322,7 +523,11 @@ private:
     VkPhysicalDevice physicalDevice = VK_NULL_HANDLE; // 物理设备
     VkDevice device; // 逻辑设备
     VkQueue graphicsQueue; // 图形队列
-    VkQueue presentQueue;  // 表面呈现队列
+    VkQueue presentQueue;  // 表面呈现队列/演示队列
+    VkSwapchainKHR swapChain;       // 交换链
+    std::vector<VkImage> swapChainImages; // 交换链中的图像
+    VkFormat swapChainImageFormat;  // 交换链中的图像格式
+    VkExtent2D swapChainExtent;     // 交换链中的图像大小
 };
 
 int main() {
