@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <vector>
 #include <optional>
+#include <set>
 
 const int WIDTH = 800;
 const int HEIGHT = 600;
@@ -43,9 +44,11 @@ class HelloTriangleApplication {
 
     struct QueueFamilyIndices {
         std::optional<uint32_t> graphicsFamily;
+        std::optional<uint32_t> presentFamily; // 表面呈现
 
         bool isComplete() {
-            return graphicsFamily.has_value();
+            return graphicsFamily.has_value()
+                && presentFamily.has_value();
         }
     };
 
@@ -109,6 +112,8 @@ private:
         createInstance();
         // 创建调试消息
         setupDebugMessenger();
+        // 创建窗口表面
+        createSurface();
         // 选择物理设备
         pickPhysicalDevice();
         // 创建逻辑设备
@@ -130,6 +135,7 @@ private:
             DestroyDebugUtilsMessengerEXT(instance, debugMessenger, nullptr);
         }
 
+        vkDestroySurfaceKHR(instance, surface, nullptr);
         vkDestroyInstance(instance, nullptr);
 
         // 清理glfw
@@ -197,6 +203,15 @@ private:
         }
     }
 
+    // 创建表面
+    void createSurface() {
+        // Vulkan也提供特定平台的实现，如果不用glfw的话
+        // 在这里直接用glfw创建，不过glfw不提供销毁表面
+        if (glfwCreateWindowSurface(instance, window, nullptr, &surface) != VK_SUCCESS) {
+            throw std::runtime_error("failed to create window surface!");
+        }
+    }
+
     // 选择物理设备
     void pickPhysicalDevice() { 
         // 列出显卡
@@ -248,6 +263,11 @@ private:
             if (queueFamily.queueFlags & VK_QUEUE_GRAPHICS_BIT) {
                 indices.graphicsFamily = i;
             }
+            VkBool32 presentSupport = false;
+            vkGetPhysicalDeviceSurfaceSupportKHR(device, i, surface, &presentSupport);
+            if (presentSupport) {
+                indices.presentFamily = i;
+            }
             if (indices.isComplete()) {
                 break;
             }
@@ -260,12 +280,17 @@ private:
         QueueFamilyIndices indices = findQueueFamilies(physicalDevice);
 
         // 指定要创建的队列
-        VkDeviceQueueCreateInfo queueCreateInfo{};
-        queueCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
-        queueCreateInfo.queueFamilyIndex = indices.graphicsFamily.value();
-        queueCreateInfo.queueCount = 1;
+        std::vector<VkDeviceQueueCreateInfo> queueCreateInfos;
+        std::set<uint32_t> uniqueQueueFamilies = { indices.graphicsFamily.value(), indices.presentFamily.value() };
         float queuePriority = 1.0f; // 队列的优先级
-        queueCreateInfo.pQueuePriorities = &queuePriority;
+        for (uint32_t queueFamily : uniqueQueueFamilies) {
+            VkDeviceQueueCreateInfo queueCreateInfo{};
+            queueCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+            queueCreateInfo.queueFamilyIndex = indices.graphicsFamily.value();
+            queueCreateInfo.queueCount = 1;
+            queueCreateInfo.pQueuePriorities = &queuePriority;
+            queueCreateInfos.push_back(queueCreateInfo);
+        }
 
         // 指定使用的设备功能
         // 暂时不指定
@@ -274,8 +299,8 @@ private:
         // 创建逻辑设备
         VkDeviceCreateInfo createInfo{};
         createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
-        createInfo.pQueueCreateInfos = &queueCreateInfo;
-        createInfo.queueCreateInfoCount = 1;
+        createInfo.pQueueCreateInfos = queueCreateInfos.data();
+        createInfo.queueCreateInfoCount = static_cast<uint32_t>(queueCreateInfos.size());
         createInfo.pEnabledFeatures = &deviceFeatures;
         createInfo.enabledExtensionCount = 0; // 目前我们不需要任何特定于设备的扩展
 
@@ -285,15 +310,19 @@ private:
 
         // 获取图形队列
         vkGetDeviceQueue(device, indices.graphicsFamily.value(), 0, &graphicsQueue);
+        // 获取表面呈现队列
+        vkGetDeviceQueue(device, indices.presentFamily.value(), 0, &presentQueue);
     }
 
 private:
     GLFWwindow* window = nullptr;
     VkInstance instance;
     VkDebugUtilsMessengerEXT debugMessenger;
+    VkSurfaceKHR surface;
     VkPhysicalDevice physicalDevice = VK_NULL_HANDLE; // 物理设备
     VkDevice device; // 逻辑设备
-    VkQueue graphicsQueue; // 队列
+    VkQueue graphicsQueue; // 图形队列
+    VkQueue presentQueue;  // 表面呈现队列
 };
 
 int main() {
