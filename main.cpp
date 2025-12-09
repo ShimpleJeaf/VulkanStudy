@@ -136,6 +136,8 @@ private:
         createLogicalDevice();
         // 创建交换链
         createSwapChain();
+        // 创建图像视图
+        createImageViews();
     }
 
     void mainLoop() {
@@ -147,6 +149,10 @@ private:
 
     void cleanup() {
         // 清理vulkan
+        for (auto imageView : swapChainImageViews) {
+            vkDestroyImageView(device, imageView, nullptr);
+        }
+
         vkDestroySwapchainKHR(device, swapChain, nullptr);
 
         vkDestroyDevice(device, nullptr);
@@ -515,6 +521,41 @@ private:
         swapChainExtent = extent;
     }
 
+    void createImageViews() { 
+        swapChainImageViews.resize(swapChainImages.size());
+        for (size_t i = 0; i < swapChainImages.size(); i++) {
+            VkImageViewCreateInfo createInfo{};
+            createInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+            createInfo.image = swapChainImages[i];
+
+            // viewType 参数允许您将图像视为 1D 纹理、2D 纹理、3D 纹理和立方体贴图。
+            createInfo.viewType = VK_IMAGE_VIEW_TYPE_2D; 
+
+            createInfo.format = swapChainImageFormat;
+
+            // components 字段允许您对颜色通道进行混合。例如，您可以将所有通道映射到单色纹理的红色通道。
+            // 您还可以将常量值 0 和 1 映射到通道。在我们的例子中，我们将坚持默认映射。
+            createInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
+            createInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
+            createInfo.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
+            createInfo.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
+
+            // subresourceRange 字段描述了图像的用途以及应访问图像的哪一部分。
+            // 我们的图像将用作颜色目标，没有任何 mipmap 级别或多个图层。
+            // 如果您正在开发立体 3D 应用程序，那么您将创建一个具有多个图层的交换链。
+            // 然后，您可以为每个图像创建多个图像视图，通过访问不同的图层来表示左眼和右眼的视图。
+            createInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            createInfo.subresourceRange.baseMipLevel = 0;
+            createInfo.subresourceRange.levelCount = 1;
+            createInfo.subresourceRange.baseArrayLayer = 0;
+            createInfo.subresourceRange.layerCount = 1;
+
+            if (vkCreateImageView(device, &createInfo, nullptr, &swapChainImageViews[i]) != VK_SUCCESS) {
+                throw std::runtime_error("failed to create image view!");
+            }
+        }
+    }
+
 private:
     GLFWwindow* window = nullptr;
     VkInstance instance;
@@ -528,6 +569,7 @@ private:
     std::vector<VkImage> swapChainImages; // 交换链中的图像
     VkFormat swapChainImageFormat;  // 交换链中的图像格式
     VkExtent2D swapChainExtent;     // 交换链中的图像大小
+    std::vector<VkImageView> swapChainImageViews; // 图像视图
 };
 
 int main() {
