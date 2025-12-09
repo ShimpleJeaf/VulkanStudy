@@ -143,6 +143,8 @@ private:
         createRenderPass();
         // 创建渲染管线
         createGraphicsPipeline();
+        // 创建帧缓冲
+        createFramebuffers();
     }
 
     void mainLoop() {
@@ -154,23 +156,31 @@ private:
 
     void cleanup() {
         // 清理vulkan
+        // 帧缓冲
+        for (auto framebuffer : swapChainFramebuffers) {
+            vkDestroyFramebuffer(device, framebuffer, nullptr);
+        }
+        // 管线
+        vkDestroyPipeline(device, graphicsPipeline, nullptr);
+        // 管线布局
         vkDestroyPipelineLayout(device, pipelineLayout, nullptr);
-
+        // 渲染通道
         vkDestroyRenderPass(device, renderPass, nullptr);
-
+        // 图像视图
         for (auto imageView : swapChainImageViews) {
             vkDestroyImageView(device, imageView, nullptr);
         }
-
+        // 交换链
         vkDestroySwapchainKHR(device, swapChain, nullptr);
-
+        // 逻辑设备
         vkDestroyDevice(device, nullptr);
-
+        // 调试层
         if (enableValidationLayers) {
             DestroyDebugUtilsMessengerEXT(instance, debugMessenger, nullptr);
         }
-
+        // 窗口表面
         vkDestroySurfaceKHR(instance, surface, nullptr);
+        // 实例
         vkDestroyInstance(instance, nullptr);
 
         // 清理glfw
@@ -805,6 +815,28 @@ private:
         return shaderModule;
     }
 
+    void createFramebuffers() {
+        swapChainFramebuffers.resize(swapChainImageViews.size());
+        for (size_t i = 0; i < swapChainImageViews.size(); i++) {
+            VkImageView attachments[] = {
+                swapChainImageViews[i]
+            };
+
+            VkFramebufferCreateInfo framebufferInfo{};
+            framebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+            framebufferInfo.renderPass = renderPass;
+            framebufferInfo.attachmentCount = 1;
+            framebufferInfo.pAttachments = attachments;
+            framebufferInfo.width = swapChainExtent.width;
+            framebufferInfo.height = swapChainExtent.height;
+            framebufferInfo.layers = 1;
+
+            if (vkCreateFramebuffer(device, &framebufferInfo, nullptr, &swapChainFramebuffers[i]) != VK_SUCCESS) {
+                throw std::runtime_error("failed to create framebuffer!");
+            }
+        }
+    }
+
     static std::vector<char> readFile(const std::string& filename) {
         std::ifstream file(filename, std::ios::ate | std::ios::binary);
 
@@ -840,6 +872,7 @@ private:
     VkRenderPass renderPass;         // 渲染通道
     VkPipelineLayout pipelineLayout; // 管线布局
     VkPipeline graphicsPipeline;     // 管线
+    std::vector<VkFramebuffer> swapChainFramebuffers; // 帧缓冲
 };
 
 int main() {
