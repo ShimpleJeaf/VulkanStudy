@@ -152,6 +152,8 @@ private:
 
     void cleanup() {
         // 清理vulkan
+        vkDestroyPipelineLayout(device, pipelineLayout, nullptr);
+
         for (auto imageView : swapChainImageViews) {
             vkDestroyImageView(device, imageView, nullptr);
         }
@@ -581,7 +583,123 @@ private:
 
         VkPipelineShaderStageCreateInfo shaderStages[] = {vertShaderStageInfo, fragShaderStageInfo};
 
+        // 固定功能>>>>>>>>>>>>>>>>>>>>>>>>>>
+        // 动态状态
+        std::vector<VkDynamicState> dynamicStates = {
+            VK_DYNAMIC_STATE_VIEWPORT,
+            VK_DYNAMIC_STATE_SCISSOR
+        };
+        VkPipelineDynamicStateCreateInfo dynamicState{};
+        dynamicState.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+        dynamicState.dynamicStateCount = static_cast<uint32_t>(dynamicStates.size());
+        dynamicState.pDynamicStates = dynamicStates.data();
 
+        // 顶点输入
+        VkPipelineVertexInputStateCreateInfo vertexInputInfo{};
+        vertexInputInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+        vertexInputInfo.vertexBindingDescriptionCount = 0;
+        vertexInputInfo.pVertexBindingDescriptions = nullptr; // Optional
+        vertexInputInfo.vertexAttributeDescriptionCount = 0;
+        vertexInputInfo.pVertexAttributeDescriptions = nullptr; // Optional
+        
+        // 输入汇编
+        // 将从顶点绘制的几何图形类型以及是否应启用基元重启
+        VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
+        inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+        inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+        inputAssembly.primitiveRestartEnable = VK_FALSE;
+
+        // 使用动态状态
+        //// 视口
+        //VkViewport viewport{};
+        //viewport.x = 0.0f;
+        //viewport.y = 0.0f;
+        //viewport.width = (float)swapChainExtent.width;
+        //viewport.height = (float)swapChainExtent.height;
+        //viewport.minDepth = 0.0f;
+        //viewport.maxDepth = 1.0f;
+        //// 剪裁矩形
+        //VkRect2D scissor{};
+        //scissor.offset = { 0, 0 };
+        //scissor.extent = swapChainExtent;
+
+        // 光栅化器
+        VkPipelineRasterizationStateCreateInfo rasterizer{};
+        rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+        // 如果将 depthClampEnable 设置为 VK_TRUE，则超出近平面和远平面的片段将被钳制到它们，而不是被丢弃。
+        // 这在某些特殊情况下（如阴影贴图）很有用。使用此功能需要启用 GPU 功能。
+        rasterizer.depthClampEnable = VK_FALSE;
+        // 如果将 rasterizerDiscardEnable 设置为 VK_TRUE，则几何体永远不会通过光栅化器阶段。这基本上禁用了对帧缓冲区的任何输出。
+        rasterizer.rasterizerDiscardEnable = VK_FALSE;
+        // polygonMode 确定如何为几何图形生成片段。以下模式可用
+        // VK_POLYGON_MODE_FILL：用片段填充多边形的区域
+        // VK_POLYGON_MODE_LINE：多边形边缘绘制为线条
+        // VK_POLYGON_MODE_POINT：多边形顶点绘制为点
+        // 使用填充以外的任何模式都需要启用 GPU 功能。
+        rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
+        // lineWidth 成员很简单，它以片段数量描述线条的粗细。支持的最大线宽取决于硬件，任何粗于 1.0f 的线都需要启用 wideLines GPU 功能。
+        rasterizer.lineWidth = 1.0f;
+        // cullMode 变量确定要使用的面剔除类型。您可以禁用剔除，剔除正面、剔除背面或两者都剔除。
+        // frontFace 变量指定被认为是正面的面的顶点顺序，可以是顺时针或逆时针。
+        rasterizer.cullMode = VK_CULL_MODE_BACK_BIT;
+        rasterizer.frontFace = VK_FRONT_FACE_CLOCKWISE;
+        // 光栅化器可以通过添加常量值或根据片段的斜率来偏移深度值。
+        // 这有时用于阴影映射，但我们不会使用它。只需将 depthBiasEnable 设置为 VK_FALSE 即可。
+        rasterizer.depthBiasEnable = VK_FALSE;
+        rasterizer.depthBiasConstantFactor = 0.0f; // Optional
+        rasterizer.depthBiasClamp = 0.0f; // Optional
+        rasterizer.depthBiasSlopeFactor = 0.0f; // Optional
+
+        // 多重采样
+        // 这是执行抗锯齿的方法之一。启用它需要启用 GPU 功能。
+        // 现在让我们保持禁用状态。
+        VkPipelineMultisampleStateCreateInfo multisampling{};
+        multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+        multisampling.sampleShadingEnable = VK_FALSE;
+        multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+        multisampling.minSampleShading = 1.0f; // Optional
+        multisampling.pSampleMask = nullptr; // Optional
+        multisampling.alphaToCoverageEnable = VK_FALSE; // Optional
+        multisampling.alphaToOneEnable = VK_FALSE; // Optional
+
+        // 深度和模板测试
+        // 暂时不需要
+        // VkPipelineDepthStencilStateCreateInfo
+
+        // 颜色混合
+        VkPipelineColorBlendAttachmentState colorBlendAttachment{};
+        colorBlendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+        colorBlendAttachment.blendEnable = VK_FALSE;
+        colorBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE; // Optional
+        colorBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ZERO; // Optional
+        colorBlendAttachment.colorBlendOp = VK_BLEND_OP_ADD; // Optional
+        colorBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; // Optional
+        colorBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO; // Optional
+        colorBlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD; // Optional
+        VkPipelineColorBlendStateCreateInfo colorBlending{};
+        colorBlending.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+        colorBlending.logicOpEnable = VK_FALSE;
+        colorBlending.logicOp = VK_LOGIC_OP_COPY; // Optional
+        colorBlending.attachmentCount = 1;
+        colorBlending.pAttachments = &colorBlendAttachment;
+        colorBlending.blendConstants[0] = 0.0f; // Optional
+        colorBlending.blendConstants[1] = 0.0f; // Optional
+        colorBlending.blendConstants[2] = 0.0f; // Optional
+        colorBlending.blendConstants[3] = 0.0f; // Optional
+
+        // 管线布局
+        VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
+        pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+        pipelineLayoutInfo.setLayoutCount = 0; // Optional
+        pipelineLayoutInfo.pSetLayouts = nullptr; // Optional
+        pipelineLayoutInfo.pushConstantRangeCount = 0; // Optional
+        pipelineLayoutInfo.pPushConstantRanges = nullptr; // Optional
+
+        if (vkCreatePipelineLayout(device, &pipelineLayoutInfo, nullptr, &pipelineLayout) != VK_SUCCESS) {
+            throw std::runtime_error("failed to create pipeline layout!");
+        }
+        // 固定功能<<<<<<<<<<<<<<<<<<<<<<<<<<
+        
 
         // 清理
         vkDestroyShaderModule(device, vertShaderModule, nullptr);
@@ -633,6 +751,7 @@ private:
     VkFormat swapChainImageFormat;  // 交换链中的图像格式
     VkExtent2D swapChainExtent;     // 交换链中的图像大小
     std::vector<VkImageView> swapChainImageViews; // 图像视图
+    VkPipelineLayout pipelineLayout; // 管线布局
 };
 
 int main() {
