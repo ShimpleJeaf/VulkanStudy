@@ -111,6 +111,8 @@ private:
         setupDebugMessenger();
         // 选择物理设备
         pickPhysicalDevice();
+        // 创建逻辑设备
+        createLogicalDevice();
     }
 
     void mainLoop() {
@@ -122,6 +124,8 @@ private:
 
     void cleanup() {
         // 清理vulkan
+        vkDestroyDevice(device, nullptr);
+
         if (enableValidationLayers) {
             DestroyDebugUtilsMessengerEXT(instance, debugMessenger, nullptr);
         }
@@ -252,11 +256,44 @@ private:
         return indices;
     }
 
+    void createLogicalDevice() { 
+        QueueFamilyIndices indices = findQueueFamilies(physicalDevice);
+
+        // 指定要创建的队列
+        VkDeviceQueueCreateInfo queueCreateInfo{};
+        queueCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+        queueCreateInfo.queueFamilyIndex = indices.graphicsFamily.value();
+        queueCreateInfo.queueCount = 1;
+        float queuePriority = 1.0f; // 队列的优先级
+        queueCreateInfo.pQueuePriorities = &queuePriority;
+
+        // 指定使用的设备功能
+        // 暂时不指定
+        VkPhysicalDeviceFeatures deviceFeatures{}; 
+
+        // 创建逻辑设备
+        VkDeviceCreateInfo createInfo{};
+        createInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+        createInfo.pQueueCreateInfos = &queueCreateInfo;
+        createInfo.queueCreateInfoCount = 1;
+        createInfo.pEnabledFeatures = &deviceFeatures;
+        createInfo.enabledExtensionCount = 0; // 目前我们不需要任何特定于设备的扩展
+
+        if (vkCreateDevice(physicalDevice, &createInfo, nullptr, &device) != VK_SUCCESS) {
+            throw std::runtime_error("failed to create logical device!");
+        }
+
+        // 获取图形队列
+        vkGetDeviceQueue(device, indices.graphicsFamily.value(), 0, &graphicsQueue);
+    }
+
 private:
     GLFWwindow* window = nullptr;
     VkInstance instance;
     VkDebugUtilsMessengerEXT debugMessenger;
-    VkPhysicalDevice physicalDevice = VK_NULL_HANDLE;
+    VkPhysicalDevice physicalDevice = VK_NULL_HANDLE; // 物理设备
+    VkDevice device; // 逻辑设备
+    VkQueue graphicsQueue; // 队列
 };
 
 int main() {
