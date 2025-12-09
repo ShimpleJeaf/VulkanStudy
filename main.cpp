@@ -97,8 +97,10 @@ private:
     void initVulkan() {
         // 创建实例
         createInstance();
-
+        // 创建调试消息
         setupDebugMessenger();
+        // 选择物理设备
+        pickPhysicalDevice();
     }
 
     void mainLoop() {
@@ -181,10 +183,47 @@ private:
         }
     }
 
+    // 选择物理设备
+    void pickPhysicalDevice() { 
+        // 列出显卡
+        uint32_t deviceCount = 0;
+        vkEnumeratePhysicalDevices(instance, &deviceCount, nullptr);
+        if (deviceCount == 0) {
+            throw std::runtime_error("failed to find GPUs with Vulkan support!");
+        }
+        std::vector<VkPhysicalDevice> devices(deviceCount);
+        vkEnumeratePhysicalDevices(instance, &deviceCount, devices.data());
+
+        for (const auto& device : devices) { 
+            if (isDeviceSuitable(device)) {
+                physicalDevice = device;
+                break;
+            }
+        }
+        if (physicalDevice == VK_NULL_HANDLE) {
+            throw std::runtime_error("failed to find a suitable GPU!");
+        }
+    }
+
+    // 判断显卡是否满足条件
+    bool isDeviceSuitable(VkPhysicalDevice device) {
+        // 本教程任意选择一个显卡就行了
+        return true;
+
+        // 基本设备属性
+        VkPhysicalDeviceProperties deviceProperties;
+        vkGetPhysicalDeviceProperties(device, &deviceProperties);
+        // 可选功能
+        VkPhysicalDeviceFeatures deviceFeatures;
+        vkGetPhysicalDeviceFeatures(device, &deviceFeatures);
+        return deviceProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU && deviceFeatures.geometryShader;
+    }
+
 private:
     GLFWwindow* window = nullptr;
     VkInstance instance;
     VkDebugUtilsMessengerEXT debugMessenger;
+    VkPhysicalDevice physicalDevice = VK_NULL_HANDLE;
 };
 
 int main() {
