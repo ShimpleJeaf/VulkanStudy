@@ -1,0 +1,6 @@
+.vs/
+glfw/
+x64/
+VulkanStudy/
+
+*.vcxproj.user
